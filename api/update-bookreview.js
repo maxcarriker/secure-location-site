@@ -1,4 +1,6 @@
-// api/update-location.js
+// api/update-bookreview.js
+
+import { findCover } from '../lib/cover.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -12,11 +14,15 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
-  const { title, stars, review } = req.body;
+  const [title, stars, review] = ['title', 'stars', 'review']
+    .map(field => String(req.body?.[field] ?? '').trim());
 
   if (!title || !stars || !review) {
     return res.status(400).json({ error: 'Missing required fields' });
   }
+
+  // A missing cover should never stop the review from saving
+  const cover_url = await findCover(title).catch(() => null);
 
   try {
   console.log('SUPABASE_URL:', process.env.SUPABASE_URL);
@@ -30,7 +36,7 @@ export default async function handler(req, res) {
         Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE}`,
         Prefer: 'return=representation'
       },
-      body: JSON.stringify({ title, stars, review })
+      body: JSON.stringify({ title, stars, review, cover_url })
     });
 
     if (!response.ok) {
