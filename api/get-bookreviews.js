@@ -28,8 +28,10 @@ export default async function handler(req, res) {
 
     const getCoverUrl = async (title) => {
       const query = encodeURIComponent(title);
+      // Give up on a slow cover after 4 seconds (covers both tries)
+      const signal = AbortSignal.timeout(4000);
       try {
-        let res = await fetch(`https://openlibrary.org/search.json?q=${query}&limit=1`);
+        let res = await fetch(`https://openlibrary.org/search.json?q=${query}&limit=1`, { signal });
         let data = await res.json();
         if (data.docs && data.docs[0]?.cover_i) {
           return `https://covers.openlibrary.org/b/id/${data.docs[0].cover_i}-M.jpg`;
@@ -39,7 +41,7 @@ export default async function handler(req, res) {
         const shortTitle = title.split(" by ")[0];
         if (shortTitle !== title) {
           const fallbackQuery = encodeURIComponent(shortTitle);
-          res = await fetch(`https://openlibrary.org/search.json?q=${fallbackQuery}&limit=1`);
+          res = await fetch(`https://openlibrary.org/search.json?q=${fallbackQuery}&limit=1`, { signal });
           data = await res.json();
           if (data.docs && data.docs[0]?.cover_i) {
             return `https://covers.openlibrary.org/b/id/${data.docs[0].cover_i}-M.jpg`;
@@ -63,6 +65,11 @@ export default async function handler(req, res) {
     );
 
     const sorted = enrichedReviews.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+    // Let Vercel serve a saved copy for an hour, then refresh it in the background.
+    // If any cover is missing, keep the copy for only a minute.
+    const maxAge = sorted.every(r => r.coverUrl) ? 3600 : 60;
+    res.setHeader('Cache-Control', `public, s-maxage=${maxAge}, stale-while-revalidate=86400`);
 
     return res.status(200).json({ reviews: sorted });
 
